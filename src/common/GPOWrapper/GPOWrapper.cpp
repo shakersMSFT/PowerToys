@@ -188,6 +188,10 @@ namespace winrt::PowerToys::GPOWrapper::implementation
     {
         return static_cast<GpoRuleConfigured>(powertoys_gpo::getConfiguredEnvironmentVariablesEnabledValue());
     }
+    GpoRuleConfigured GPOWrapper::GetConfiguredEnvironmentVariablesDirectoryProfilesEnabledValue()
+    {
+        return static_cast<GpoRuleConfigured>(powertoys_gpo::getConfiguredEnvironmentVariablesDirectoryProfilesEnabledValue());
+    }
     GpoRuleConfigured GPOWrapper::GetConfiguredQoiPreviewEnabledValue()
     {
         return static_cast<GpoRuleConfigured>(powertoys_gpo::getConfiguredQoiPreviewEnabledValue());

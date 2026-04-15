@@ -10,6 +10,8 @@
 		<!-- Platform-agnostic: framework-dependent DLL executed via dotnet -->
 		<SelfContained>false</SelfContained>
 		<UseAppHost>false</UseAppHost>
+		<!-- Allow running on newer runtimes when exact version not installed -->
+		<RollForward>LatestMajor</RollForward>
 		<PlatformTarget>AnyCPU</PlatformTarget>
 		<RuntimeIdentifier></RuntimeIdentifier>
 		<!-- Keep tool output out of product scan paths to avoid deps.json audit conflicts -->

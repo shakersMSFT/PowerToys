@@ -21,7 +21,10 @@ public partial class VariableTypeToGlyphConverter : IValueConverter
             VariablesSetType.Profile => "\uEDE3",
             VariablesSetType.Path => "\uE8AC",
             VariablesSetType.Duplicate => "\uE8C8",
-            _ => throw new NotImplementedException(),
+            VariablesSetType.DirectoryProfile => "\uE8B7",
+            VariablesSetType.Installer => "\uE896",
+            VariablesSetType.Unknown => "\uE9CE",
+            _ => "\uE9CE",
         };
     }
 

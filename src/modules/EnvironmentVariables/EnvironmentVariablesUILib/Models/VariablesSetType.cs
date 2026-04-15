@@ -11,5 +11,8 @@ namespace EnvironmentVariablesUILib.Models
         Profile,
         User,
         System,
+        DirectoryProfile,
+        Installer,
+        Unknown,
     }
 }

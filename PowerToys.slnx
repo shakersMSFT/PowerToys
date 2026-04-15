@@ -387,6 +387,7 @@
     </Project>
     <Project Path="src/modules/EnvironmentVariables/EnvironmentVariablesModuleInterface/EnvironmentVariablesModuleInterface.vcxproj" Id="b9420661-b0e4-4241-abd4-4a27a1f64250" />
     <Project Path="src/modules/EnvironmentVariables/EnvironmentVariablesUILib/EnvironmentVariablesUILib.csproj" />
+    <Project Path="src/modules/EnvironmentVariables/EnvironmentVariables.Tests/EnvironmentVariables.Tests.csproj" />
   </Folder>
   <Folder Name="/modules/fancyzones/">
     <Project Path="src/modules/fancyzones/editor/FancyZonesEditor/FancyZonesEditor.csproj">

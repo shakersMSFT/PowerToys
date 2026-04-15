@@ -79,6 +79,32 @@ namespace Microsoft.PowerToys.Settings.UI.ViewModels
             }
         }
 
+        public bool EnableDirectoryProfiles
+        {
+            get => Settings.Properties.EnableDirectoryProfiles;
+            set
+            {
+                if (value != Settings.Properties.EnableDirectoryProfiles)
+                {
+                    Settings.Properties.EnableDirectoryProfiles = value;
+                    NotifyPropertyChanged();
+                }
+            }
+        }
+
+        public bool ShowDiffPreview
+        {
+            get => Settings.Properties.ShowDiffPreview;
+            set
+            {
+                if (value != Settings.Properties.ShowDiffPreview)
+                {
+                    Settings.Properties.ShowDiffPreview = value;
+                    NotifyPropertyChanged();
+                }
+            }
+        }
+
         public EnvironmentVariablesViewModel(SettingsUtils settingsUtils, ISettingsRepository<GeneralSettings> settingsRepository, ISettingsRepository<EnvironmentVariablesSettings> moduleSettingsRepository, Func<string, int> ipcMSGCallBackFunc, bool isElevated)
         {
             SettingsUtils = settingsUtils;

@@ -49,6 +49,30 @@ namespace EnvironmentVariablesUILib.Models
         public class ValuesListItem
         {
             public string Text { get; set; }
+
+            /// <summary>
+            /// Source attribution for this PATH entry (where it came from).
+            /// </summary>
+            [JsonIgnore]
+            public PathEntrySource Source { get; set; }
+
+            /// <summary>
+            /// Display label combining source and tool version info for UI badges.
+            /// </summary>
+            [JsonIgnore]
+            public string SourceBadge => Source?.SourceType.ToString();
+
+            /// <summary>
+            /// Tool version display label (e.g., "Python 3.12.0 via pyenv").
+            /// </summary>
+            [JsonIgnore]
+            public string ToolBadge => Source?.ToolDisplayLabel;
+
+            /// <summary>
+            /// Whether this entry has detected tool version info.
+            /// </summary>
+            [JsonIgnore]
+            public bool HasToolInfo => Source?.HasToolInfo ?? false;
         }
 
         [ObservableProperty]
