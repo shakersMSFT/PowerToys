@@ -57,12 +57,33 @@
                                 Visibility="{x:Bind ShowAsList, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
-                                        <TextBlock
-                                            Margin="0,2,0,2"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            IsTextSelectionEnabled="True"
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{Binding Text}" />
+                                        <StackPanel Margin="0,2,0,2" Orientation="Horizontal" Spacing="6">
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                IsTextSelectionEnabled="True"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{Binding Text}" />
+                                            <Border
+                                                Padding="4,1,4,1"
+                                                Background="{ThemeResource SystemAccentColorLight2}"
+                                                CornerRadius="2"
+                                                Visibility="{Binding SourceBadge, Converter={StaticResource PathEntrySourceToVisibilityConverter}}">
+                                                <TextBlock
+                                                    FontSize="10"
+                                                    Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                    Text="{Binding SourceBadge}" />
+                                            </Border>
+                                            <Border
+                                                Padding="4,1,4,1"
+                                                Background="{ThemeResource SystemFillColorNeutralBrush}"
+                                                CornerRadius="2"
+                                                Visibility="{Binding ToolBadge, Converter={StaticResource PathEntrySourceToVisibilityConverter}}">
+                                                <TextBlock
+                                                    FontSize="10"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Text="{Binding ToolBadge}" />
+                                            </Border>
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -103,6 +124,8 @@
             <converters:EnvironmentStateToMessageConverter x:Key="EnvironmentStateToMessageConverter" />
             <converters:EnvironmentStateToTitleConverter x:Key="EnvironmentStateToTitleConverter" />
             <converters:EnvironmentStateToVisibilityConverter x:Key="EnvironmentStateToVisibilityConverter" />
+            <converters:PathEntrySourceToLabelConverter x:Key="PathEntrySourceToLabelConverter" />
+            <converters:PathEntrySourceToVisibilityConverter x:Key="PathEntrySourceToVisibilityConverter" />
 
             <tkconverters:BoolToVisibilityConverter
                 x:Key="BoolToInvertedVisibilityConverter"
@@ -321,6 +344,81 @@
                             </Button>
                         </StackPanel>
                     </tkcontrols:SettingsExpander>
+
+                    <!--  Directory Profiles Section  -->
+                    <StackPanel
+                        Margin="0,24,0,0"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="{x:Bind ViewModel.EnableDirectoryProfiles, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Directory Profiles" />
+                        <FontIcon
+                            FontSize="16"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="&#xE946;">
+                            <ToolTipService.ToolTip>
+                                <TextBlock Text="Per-directory environment profiles from .powertoys-env.json files" TextWrapping="Wrap" />
+                            </ToolTipService.ToolTip>
+                        </FontIcon>
+                    </StackPanel>
+
+                    <tkcontrols:SettingsCard
+                        Margin="0,4,0,0"
+                        Description="Place a .powertoys-env.json in your project root. Use 'ptenv init' in your terminal to create one."
+                        Header="No directory profiles detected"
+                        HeaderIcon="{ui:FontIcon Glyph=&#xE8B7;}"
+                        IsActionIconVisible="False"
+                        IsClickEnabled="False"
+                        Visibility="{x:Bind ViewModel.EnableDirectoryProfiles, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <!--  Diagnostics Section  -->
+                    <StackPanel
+                        Margin="0,24,0,0"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Environment Health" />
+                        <FontIcon
+                            FontSize="16"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="&#xE946;">
+                            <ToolTipService.ToolTip>
+                                <TextBlock Text="Diagnose issues with PATH entries and environment variables" TextWrapping="Wrap" />
+                            </ToolTipService.ToolTip>
+                        </FontIcon>
+                    </StackPanel>
+
+                    <tkcontrols:SettingsCard
+                        Margin="0,4,0,0"
+                        Description="Check for duplicate PATH entries, broken directories, shadowed tools, and more"
+                        Header="Run Environment Diagnostics"
+                        HeaderIcon="{ui:FontIcon Glyph=&#xE9D9;}"
+                        IsActionIconVisible="False"
+                        IsClickEnabled="False">
+                        <Button
+                            Click="RunDiagnostics_Click"
+                            Content="Run Check"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    </tkcontrols:SettingsCard>
+
+                    <ItemsControl
+                        Margin="0,4,0,0"
+                        ItemsSource="{x:Bind ViewModel.DiagnosticsViewModel.Results, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.DiagnosticsViewModel.HasResults, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <tkcontrols:SettingsCard
+                                    Margin="0,0,0,2"
+                                    Description="{Binding DetailsText}"
+                                    Header="{Binding Message}"
+                                    IsActionIconVisible="False"
+                                    IsClickEnabled="False">
+                                    <tkcontrols:SettingsCard.HeaderIcon>
+                                        <FontIcon FontSize="14" Glyph="{Binding StatusIcon}" />
+                                    </tkcontrols:SettingsCard.HeaderIcon>
+                                </tkcontrols:SettingsCard>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </ScrollViewer>
             <tkcontrols:GridSplitter
@@ -338,6 +436,7 @@
                 Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -352,15 +451,22 @@
                     </FontIcon>
                 </StackPanel>
 
-                <Grid
+                <TextBox
+                    x:Name="SearchBox"
                     Grid.Row="1"
+                    Margin="0,8,0,0"
+                    PlaceholderText="Search variables..."
+                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                <Grid
+                    Grid.Row="2"
                     Margin="0,8,0,0"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="{ThemeResource ControlCornerRadius}">
                     <ScrollViewer x:Name="AppliedVariablesScrollViewer" HorizontalScrollBarVisibility="Auto">
-                        <ItemsControl Margin="12,8,12,0" ItemsSource="{x:Bind ViewModel.AppliedVariables, Mode=TwoWay}">
+                        <ItemsControl Margin="12,8,12,0" ItemsSource="{x:Bind ViewModel.FilteredAppliedVariables, Mode=TwoWay}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:Variable">
                                     <Grid Height="56" ColumnSpacing="12">
@@ -466,17 +572,21 @@
                         TextChanged="EditVariableDialogValueTxtBox_TextChanged"
                         TextWrapping="Wrap" />
                     <MenuFlyoutSeparator Visibility="{Binding ShowAsList, Converter={StaticResource BoolToVisibilityConverter}}" />
-                    <ItemsControl
+                    <ListView
                         x:Name="EditVariableValuesList"
                         Margin="0,-8,0,12"
                         HorizontalAlignment="Stretch"
+                        AllowDrop="True"
+                        CanReorderItems="True"
                         ItemsSource="{Binding ValuesList, Mode=TwoWay}"
+                        SelectionMode="None"
                         Visibility="{Binding ShowAsList, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <ItemsControl.ItemTemplate>
+                        <ListView.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="40" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox
@@ -484,9 +594,36 @@
                                         BorderBrush="Transparent"
                                         LostFocus="EditVariableValuesListTextBox_LostFocus"
                                         Text="{Binding Text}" />
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Margin="4,0"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
+                                        <Border
+                                            Padding="4,1,4,1"
+                                            Background="{ThemeResource SystemAccentColorLight2}"
+                                            CornerRadius="2"
+                                            Visibility="{Binding SourceBadge, Converter={StaticResource PathEntrySourceToVisibilityConverter}}">
+                                            <TextBlock
+                                                FontSize="10"
+                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                Text="{Binding SourceBadge}" />
+                                        </Border>
+                                        <Border
+                                            Padding="4,1,4,1"
+                                            Background="{ThemeResource SystemFillColorNeutralBrush}"
+                                            CornerRadius="2"
+                                            Visibility="{Binding ToolBadge, Converter={StaticResource PathEntrySourceToVisibilityConverter}}">
+                                            <TextBlock
+                                                FontSize="10"
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                Text="{Binding ToolBadge}" />
+                                        </Border>
+                                    </StackPanel>
                                     <Button
                                         x:Uid="More_Options_Button"
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         VerticalAlignment="Center"
                                         Content="&#xE712;"
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -523,8 +660,8 @@
                                     </Button>
                                 </Grid>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </StackPanel>
             </ScrollViewer>
         </ContentDialog>

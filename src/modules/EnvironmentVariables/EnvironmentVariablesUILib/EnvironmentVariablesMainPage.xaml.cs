@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 
 using CommunityToolkit.Mvvm.Input;
+using EnvironmentVariablesUILib.Helpers;
 using EnvironmentVariablesUILib.Models;
 using EnvironmentVariablesUILib.ViewModels;
 using Microsoft.UI.Xaml.Controls;
@@ -50,6 +51,16 @@ namespace EnvironmentVariablesUILib
             this.InitializeComponent();
             ViewModel = viewModel;
             DataContext = ViewModel;
+
+            // Wire up diff preview dialog callback so ViewModel can request it
+            ViewModel.DiffPreviewRequested = async (profile, diffVm) =>
+            {
+                TelemetryInstance.Telemetry.LogDiffPreviewShownEvent();
+                var dialog = new DiffPreviewDialog(diffVm);
+                dialog.XamlRoot = RootPage.XamlRoot;
+                var result = await dialog.ShowAsync();
+                return result == ContentDialogResult.Primary;
+            };
 
             ViewModel.LoadEnvironmentVariables();
         }
@@ -547,6 +558,35 @@ namespace EnvironmentVariablesUILib
         {
             CancelAddVariable();
             ConfirmAddVariableBtn.IsEnabled = false;
+        }
+
+        internal async Task<bool> ShowDiffPreviewAsync(ProfileVariablesSet profile)
+        {
+            var diffVm = ViewModel.ComputeProfileDiff(profile);
+            if (!diffVm.HasChanges)
+            {
+                return true;
+            }
+
+            TelemetryInstance.Telemetry.LogDiffPreviewShownEvent();
+
+            var dialog = new DiffPreviewDialog(diffVm);
+            dialog.XamlRoot = RootPage.XamlRoot;
+            var result = await dialog.ShowAsync();
+
+            if (result == ContentDialogResult.Primary)
+            {
+                TelemetryInstance.Telemetry.LogDiffPreviewAcceptedEvent();
+                return true;
+            }
+
+            TelemetryInstance.Telemetry.LogDiffPreviewCancelledEvent();
+            return false;
+        }
+
+        private async void RunDiagnostics_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        {
+            await ViewModel.DiagnosticsViewModel.RunDiagnosticsAsync();
         }
     }
 }

@@ -13,9 +13,17 @@ namespace Microsoft.PowerToys.Settings.UI.Library
         [JsonConverter(typeof(BoolPropertyJsonConverter))]
         public bool LaunchAdministrator { get; set; }
 
+        [JsonConverter(typeof(BoolPropertyJsonConverter))]
+        public bool EnableDirectoryProfiles { get; set; }
+
+        [JsonConverter(typeof(BoolPropertyJsonConverter))]
+        public bool ShowDiffPreview { get; set; }
+
         public EnvironmentVariablesProperties()
         {
             LaunchAdministrator = true;
+            EnableDirectoryProfiles = false;
+            ShowDiffPreview = true;
         }
     }
 }

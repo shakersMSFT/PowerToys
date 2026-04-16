@@ -37,6 +37,39 @@
                         <ToggleSwitch x:Uid="ToggleSwitch" IsOn="{x:Bind ViewModel.LaunchAdministrator, Mode=TwoWay}" />
                     </tkcontrols:SettingsCard>
                 </controls:SettingsGroup>
+                <controls:SettingsGroup Header="Directory Profiles" IsEnabled="{x:Bind ViewModel.IsEnabled, Mode=OneWay}">
+                    <tkcontrols:SettingsCard
+                        Description="Enable per-directory environment profiles via .powertoys-env.json config files"
+                        Header="Enable directory-based environment profiles"
+                        HeaderIcon="{ui:FontIcon Glyph=&#xE8B7;}">
+                        <ToggleSwitch x:Uid="ToggleSwitch" IsOn="{x:Bind ViewModel.EnableDirectoryProfiles, Mode=TwoWay}" />
+                    </tkcontrols:SettingsCard>
+                    <tkcontrols:SettingsCard
+                        Description="Show a before/after diff preview before applying profile changes"
+                        Header="Show diff preview before applying changes"
+                        HeaderIcon="{ui:FontIcon Glyph=&#xE89F;}">
+                        <ToggleSwitch x:Uid="ToggleSwitch" IsOn="{x:Bind ViewModel.ShowDiffPreview, Mode=TwoWay}" />
+                    </tkcontrols:SettingsCard>
+                    <tkcontrols:SettingsExpander
+                        Description="Add this line to your PowerShell $PROFILE to enable automatic environment switching"
+                        Header="Shell integration setup"
+                        HeaderIcon="{ui:FontIcon Glyph=&#xE756;}"
+                        IsEnabled="{x:Bind ViewModel.EnableDirectoryProfiles, Mode=OneWay}">
+                        <tkcontrols:SettingsExpander.ItemsHeader>
+                            <StackPanel Margin="16" Spacing="8">
+                                <TextBox
+                                    FontFamily="Cascadia Mono,Consolas,Courier New"
+                                    FontSize="12"
+                                    IsReadOnly="True"
+                                    Text="Import-Module &quot;$env:LOCALAPPDATA\Microsoft\PowerToys\EnvironmentVariables\ShellIntegration\PowerToysEnvHook.psm1&quot;" />
+                                <Button
+                                    Click="CopyShellHookCommand_Click"
+                                    Content="Copy to clipboard"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                            </StackPanel>
+                        </tkcontrols:SettingsExpander.ItemsHeader>
+                    </tkcontrols:SettingsExpander>
+                </controls:SettingsGroup>
             </StackPanel>
         </controls:SettingsPageControl.ModuleContent>
 

@@ -6,6 +6,7 @@ using Microsoft.PowerToys.Settings.UI.Helpers;
 using Microsoft.PowerToys.Settings.UI.Library;
 using Microsoft.PowerToys.Settings.UI.ViewModels;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Microsoft.PowerToys.Settings.UI.Views
 {
@@ -23,6 +24,13 @@ namespace Microsoft.PowerToys.Settings.UI.Views
         public void RefreshEnabledState()
         {
             ViewModel.RefreshEnabledState();
+        }
+
+        private void CopyShellHookCommand_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        {
+            var dataPackage = new DataPackage();
+            dataPackage.SetText("Import-Module \"$env:LOCALAPPDATA\\Microsoft\\PowerToys\\EnvironmentVariables\\ShellIntegration\\PowerToysEnvHook.psm1\"");
+            Clipboard.SetContent(dataPackage);
         }
     }
 }

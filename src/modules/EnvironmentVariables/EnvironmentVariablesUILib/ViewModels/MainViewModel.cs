@@ -7,10 +7,13 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using EnvironmentVariablesUILib.Helpers;
 using EnvironmentVariablesUILib.Models;
 using EnvironmentVariablesUILib.Telemetry;
@@ -44,6 +47,20 @@ namespace EnvironmentVariablesUILib.ViewModels
         private EnvironmentState _environmentState;
 
         public bool IsInfoBarButtonVisible => EnvironmentState == EnvironmentState.EnvironmentMessageReceived;
+
+        [ObservableProperty]
+        private string _searchText = string.Empty;
+
+        [ObservableProperty]
+        private ObservableCollection<Variable> _filteredAppliedVariables = new ObservableCollection<Variable>();
+
+        [ObservableProperty]
+        private bool _showDiffPreview = true;
+
+        [ObservableProperty]
+        private bool _enableDirectoryProfiles;
+
+        public DiagnosticsViewModel DiagnosticsViewModel { get; } = new DiagnosticsViewModel();
 
         public ProfileVariablesSet AppliedProfile { get; set; }
 
@@ -91,9 +108,46 @@ namespace EnvironmentVariablesUILib.ViewModels
 
         public void LoadEnvironmentVariables()
         {
+            LoadSettings();
             LoadDefaultVariables();
             LoadProfiles();
             PopulateAppliedVariables();
+        }
+
+        private void LoadSettings()
+        {
+            try
+            {
+                var settingsPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Microsoft",
+                    "PowerToys",
+                    "EnvironmentVariables",
+                    "settings.json");
+
+                if (File.Exists(settingsPath))
+                {
+                    var json = File.ReadAllText(settingsPath);
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("properties", out var props))
+                    {
+                        if (props.TryGetProperty(nameof(EnableDirectoryProfiles), out var edp) && edp.TryGetProperty("value", out var edpVal))
+                        {
+                            EnableDirectoryProfiles = edpVal.GetBoolean();
+                        }
+
+                        if (props.TryGetProperty(nameof(ShowDiffPreview), out var sdp) && sdp.TryGetProperty("value", out var sdpVal))
+                        {
+                            ShowDiffPreview = sdpVal.GetBoolean();
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LoggerInstance.Logger.LogError("Failed to load settings.json", ex);
+            }
         }
 
         private void LoadProfiles()
@@ -196,7 +250,107 @@ namespace EnvironmentVariablesUILib.ViewModels
             }
 
             variables = variables.OrderBy(x => x.ParentType).ToList();
+
+            // Enrich PATH entries with source attribution and tool version detection
+            EnrichPathEntrySources(variables, userPath, systemPath);
+
             AppliedVariables = new ObservableCollection<Variable>(variables);
+            ApplySearchFilter();
+        }
+
+        internal static void EnrichPathEntrySources(List<Variable> variables, Variable userPath, Variable systemPath)
+        {
+            // Build sets of known user vs system path entries for attribution
+            var userPathEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var systemPathEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (userPath != null)
+            {
+                foreach (var entry in userPath.Values.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    userPathEntries.Add(Environment.ExpandEnvironmentVariables(entry.Trim()));
+                }
+            }
+
+            if (systemPath != null)
+            {
+                foreach (var entry in systemPath.Values.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    systemPathEntries.Add(Environment.ExpandEnvironmentVariables(entry.Trim()));
+                }
+            }
+
+            foreach (var variable in variables)
+            {
+                if (variable.ValuesList == null)
+                {
+                    continue;
+                }
+
+                bool isPath = variable.Name.Equals("PATH", StringComparison.OrdinalIgnoreCase);
+
+                foreach (var item in variable.ValuesList)
+                {
+                    // Set source type based on variable parent type or PATH origin
+                    var sourceType = variable.ParentType switch
+                    {
+                        VariablesSetType.System => PathEntrySourceType.System,
+                        VariablesSetType.User => PathEntrySourceType.User,
+                        VariablesSetType.Profile => PathEntrySourceType.Profile,
+                        VariablesSetType.DirectoryProfile => PathEntrySourceType.DirectoryProfile,
+                        _ => PathEntrySourceType.Unknown,
+                    };
+
+                    // For merged PATH variable, determine origin per-entry
+                    if (isPath && (variable.ParentType == VariablesSetType.Path || variable.ParentType == VariablesSetType.Duplicate))
+                    {
+                        var expanded = Environment.ExpandEnvironmentVariables(item.Text?.Trim() ?? string.Empty);
+                        if (userPathEntries.Contains(expanded))
+                        {
+                            sourceType = PathEntrySourceType.User;
+                        }
+                        else if (systemPathEntries.Contains(expanded))
+                        {
+                            sourceType = PathEntrySourceType.System;
+                        }
+                    }
+
+                    item.Source = new PathEntrySource(sourceType);
+
+                    // Detect tool version for PATH entries
+                    if (isPath || variable.ParentType == VariablesSetType.Path)
+                    {
+                        var toolInfo = ToolVersionDetector.DetectTool(item.Text);
+                        if (toolInfo != null)
+                        {
+                            item.Source.DetectedTool = toolInfo.DetectedTool;
+                            item.Source.DetectedVersion = toolInfo.DetectedVersion;
+                            item.Source.DetectedManager = toolInfo.DetectedManager;
+                        }
+                    }
+                }
+            }
+        }
+
+        partial void OnSearchTextChanged(string value)
+        {
+            ApplySearchFilter();
+        }
+
+        private void ApplySearchFilter()
+        {
+            if (string.IsNullOrWhiteSpace(SearchText))
+            {
+                FilteredAppliedVariables = new ObservableCollection<Variable>(AppliedVariables);
+            }
+            else
+            {
+                var filter = SearchText.Trim();
+                var filtered = AppliedVariables.Where(v =>
+                    v.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                    (v.Values != null && v.Values.Contains(filter, StringComparison.OrdinalIgnoreCase)));
+                FilteredAppliedVariables = new ObservableCollection<Variable>(filtered);
+            }
         }
 
         internal void AddDefaultVariable(Variable variable, VariablesSetType type)
@@ -282,7 +436,12 @@ namespace EnvironmentVariablesUILib.ViewModels
             }
         }
 
-        private void Profile_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        /// <summary>
+        /// Callback for requesting diff preview display from the UI. Set by the code-behind.
+        /// </summary>
+        public Func<ProfileVariablesSet, DiffViewModel, Task<bool>> DiffPreviewRequested { get; set; }
+
+        private async void Profile_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             var profile = sender as ProfileVariablesSet;
 
@@ -292,6 +451,26 @@ namespace EnvironmentVariablesUILib.ViewModels
                 {
                     if (profile.IsEnabled)
                     {
+                        if (ShowDiffPreview && DiffPreviewRequested != null)
+                        {
+                            var diffVm = ComputeProfileDiff(profile);
+                            if (diffVm.Entries.Count > 0)
+                            {
+                                var confirmed = await DiffPreviewRequested(profile, diffVm);
+                                if (!confirmed)
+                                {
+                                    // User cancelled — revert the toggle without triggering PropertyChanged
+                                    profile.PropertyChanged -= Profile_PropertyChanged;
+                                    profile.IsEnabled = false;
+                                    profile.PropertyChanged += Profile_PropertyChanged;
+                                    TelemetryInstance.Telemetry.LogDiffPreviewCancelledEvent();
+                                    return;
+                                }
+
+                                TelemetryInstance.Telemetry.LogDiffPreviewAcceptedEvent();
+                            }
+                        }
+
                         UnsetAppliedProfile();
                         SetAppliedProfile(profile);
 
@@ -334,6 +513,19 @@ namespace EnvironmentVariablesUILib.ViewModels
                 });
             });
             AppliedProfile = profile;
+        }
+
+        internal DiffViewModel ComputeProfileDiff(ProfileVariablesSet profile)
+        {
+            var diffVm = new DiffViewModel();
+            diffVm.ComputeDiff(profile, AppliedVariables);
+            return diffVm;
+        }
+
+        internal void ApplyProfileAfterDiffConfirmation(ProfileVariablesSet profile)
+        {
+            SetAppliedProfile(profile);
+            TelemetryInstance.Telemetry.LogDiffPreviewAcceptedEvent();
         }
 
         private void UnsetAppliedProfile()
