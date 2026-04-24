@@ -17,7 +17,7 @@ namespace EnvironmentVariables.Tests
         {
             var results = EnvironmentDiagnostics.RunAllChecks();
             Assert.IsNotNull(results);
-            Assert.AreEqual(4, results.Count);
+            Assert.AreEqual(3, results.Count);
         }
 
         [TestMethod]

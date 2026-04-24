@@ -93,14 +93,29 @@ namespace EnvironmentVariablesUILib.Models
                 "_NT_ALT_SYMBOL_PATH",
                 "_NT_SYMBOL_PATH",
                 "_NT_SYMCACHE_PATH",
+                "CLASSPATH",
+                "INCLUDE",
+                "LIB",
+                "LIBPATH",
                 "PATH",
                 "PATHEXT",
                 "PSMODULEPATH",
+                "PYTHONPATH",
             };
 
             foreach (var name in listVariables)
             {
                 if (Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            // Auto-detect semicolon-delimited values with multiple entries
+            if (!string.IsNullOrEmpty(Values))
+            {
+                var parts = Values.Split(';', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 2)
                 {
                     return true;
                 }
