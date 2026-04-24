@@ -5,6 +5,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 using EnvironmentVariablesUILib.Helpers.Win32;
 using EnvironmentVariablesUILib.Models;
@@ -151,7 +152,7 @@ namespace EnvironmentVariablesUILib.Helpers
                 VariablesSetType.Profile => false,
                 VariablesSetType.User => false,
                 VariablesSetType.System => true,
-                _ => throw new NotImplementedException(),
+                _ => false,
             };
 
             SetEnvironmentVariableFromRegistryWithoutNotify(variable.Name, variable.Values, fromMachine);
@@ -166,7 +167,7 @@ namespace EnvironmentVariablesUILib.Helpers
                 VariablesSetType.Profile => false,
                 VariablesSetType.User => false,
                 VariablesSetType.System => true,
-                _ => throw new NotImplementedException(),
+                _ => false,
             };
 
             SetEnvironmentVariableFromRegistryWithoutNotify(variable.Name, variable.Values, fromMachine);
@@ -182,7 +183,7 @@ namespace EnvironmentVariablesUILib.Helpers
                 VariablesSetType.Profile => false,
                 VariablesSetType.User => false,
                 VariablesSetType.System => true,
-                _ => throw new NotImplementedException(),
+                _ => false,
             };
 
             SetEnvironmentVariableFromRegistryWithoutNotify(variable.Name, null, fromMachine);
@@ -197,13 +198,68 @@ namespace EnvironmentVariablesUILib.Helpers
                 VariablesSetType.Profile => false,
                 VariablesSetType.User => false,
                 VariablesSetType.System => true,
-                _ => throw new NotImplementedException(),
+                _ => false,
             };
 
             SetEnvironmentVariableFromRegistryWithoutNotify(variable.Name, null, fromMachine);
             NotifyEnvironmentChange();
 
             return true;
+        }
+
+        /// <summary>
+        /// Determines the source of each PATH segment by comparing against known System PATH,
+        /// User PATH, and active profile PATH entries.
+        /// </summary>
+        internal static List<PathEntrySource> GetPathEntrySources(
+            string combinedPath,
+            string systemPath,
+            string userPath,
+            string profilePath,
+            string profileName)
+        {
+            var systemEntries = new HashSet<string>(
+                (systemPath ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries),
+                StringComparer.OrdinalIgnoreCase);
+
+            var userEntries = new HashSet<string>(
+                (userPath ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries),
+                StringComparer.OrdinalIgnoreCase);
+
+            var profileEntries = new HashSet<string>(
+                (profilePath ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries),
+                StringComparer.OrdinalIgnoreCase);
+
+            var segments = combinedPath.Split(';', StringSplitOptions.RemoveEmptyEntries);
+            var sources = new List<PathEntrySource>(segments.Length);
+
+            foreach (var segment in segments)
+            {
+                PathEntrySourceType sourceType;
+                string sourceLabel = null;
+
+                if (profileEntries.Contains(segment))
+                {
+                    sourceType = PathEntrySourceType.Profile;
+                    sourceLabel = profileName;
+                }
+                else if (userEntries.Contains(segment))
+                {
+                    sourceType = PathEntrySourceType.User;
+                }
+                else if (systemEntries.Contains(segment))
+                {
+                    sourceType = PathEntrySourceType.System;
+                }
+                else
+                {
+                    sourceType = PathEntrySourceType.Unknown;
+                }
+
+                sources.Add(new PathEntrySource(sourceType, sourceLabel));
+            }
+
+            return sources;
         }
     }
 }

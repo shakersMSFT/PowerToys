@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Look at Directory.Build.props in root for common stuff as well -->
+  <Import Project="$(RepoRoot)src\Common.Dotnet.CsWinRT.props" />
+
+  <PropertyGroup>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <WindowsPackageType>None</WindowsPackageType>
+    <IsPackable>false</IsPackable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <OutputPath>$(SolutionDir)$(Platform)\$(Configuration)\tests\EnvironmentVariables.Tests\</OutputPath>
+    <RootNamespace>EnvironmentVariables.Tests</RootNamespace>
+    <AssemblyName>PowerToys.EnvironmentVariables.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <!-- Disable XAML compilation — test project only tests C# logic, not XAML UI -->
+    <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
+    <DisableXbfGeneration>true</DisableXbfGeneration>
+  </PropertyGroup>
+
+  <!-- Remove any XAML items propagated from referenced WinUI libraries -->
+  <ItemGroup>
+    <Page Remove="@(Page)" />
+    <ApplicationDefinition Remove="@(ApplicationDefinition)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnvironmentVariablesUILib\EnvironmentVariablesUILib.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -11,5 +11,21 @@ namespace EnvironmentVariablesUILib.Telemetry
         abstract void LogEnvironmentVariablesProfileEnabledEvent(bool enabled);
 
         abstract void LogEnvironmentVariablesVariableChangedEvent(VariablesSetType type);
+
+        void LogDiffPreviewShownEvent()
+        {
+        }
+
+        void LogDiffPreviewAcceptedEvent()
+        {
+        }
+
+        void LogDiffPreviewCancelledEvent()
+        {
+        }
+
+        void LogPathSourceAttributionViewedEvent()
+        {
+        }
     }
 }
