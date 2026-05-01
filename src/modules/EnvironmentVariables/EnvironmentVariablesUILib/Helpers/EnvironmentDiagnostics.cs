@@ -189,6 +189,5 @@ namespace EnvironmentVariablesUILib.Helpers
                 Details = shadows,
             };
         }
-
     }
 }

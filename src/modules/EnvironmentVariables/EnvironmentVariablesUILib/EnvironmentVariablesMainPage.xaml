@@ -551,9 +551,10 @@
                         Margin="0,-8,0,12"
                         HorizontalAlignment="Stretch"
                         AllowDrop="True"
+                        CanDragItems="True"
                         CanReorderItems="True"
                         ItemsSource="{Binding ValuesList, Mode=TwoWay}"
-                        SelectionMode="None"
+                        SelectionMode="Single"
                         Visibility="{Binding ShowAsList, Converter={StaticResource BoolToVisibilityConverter}}">
                         <ListView.ItemTemplate>
                             <DataTemplate>
