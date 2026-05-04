@@ -21,7 +21,7 @@ namespace EnvironmentVariablesCLI
 
         private static int Main(string[] args)
         {
-            var rootCommand = new RootCommand("PowerToys Environment Variables CLI — manage profiles from the terminal");
+            var rootCommand = new RootCommand("winenv — Windows environment manager (PowerToys)");
 
             rootCommand.AddCommand(BuildListCommand());
             rootCommand.AddCommand(BuildUseCommand());
@@ -29,6 +29,10 @@ namespace EnvironmentVariablesCLI
             rootCommand.AddCommand(BuildDiffCommand());
             rootCommand.AddCommand(BuildExportCommand());
             rootCommand.AddCommand(BuildImportCommand());
+            rootCommand.AddCommand(BuildInitCommand());
+            rootCommand.AddCommand(BuildAllowCommand());
+            rootCommand.AddCommand(BuildDenyCommand());
+            rootCommand.AddCommand(BuildHookCommand());
 
             return rootCommand.Invoke(args);
         }
@@ -237,6 +241,407 @@ namespace EnvironmentVariablesCLI
                 },
                 fileArg);
             return cmd;
+        }
+
+        private static Command BuildInitCommand()
+        {
+            var shellArg = new Argument<string>(
+                "shell",
+                "Shell to generate hook for (powershell, cmd, bash)");
+            var cmd = new Command("init", "Print shell hook for auto-activation") { shellArg };
+            cmd.SetHandler(
+                (string shell) =>
+                {
+                    switch (shell.ToLowerInvariant())
+                    {
+                        case "powershell":
+                        case "pwsh":
+                            PrintPowerShellHook();
+                            break;
+                        case "cmd":
+                            PrintCmdHook();
+                            break;
+                        case "bash":
+                        case "git-bash":
+                            PrintBashHook();
+                            break;
+                        default:
+                            Console.Error.WriteLine($"Unsupported shell: {shell}");
+                            Console.Error.WriteLine("Supported shells: powershell, cmd, bash");
+                            break;
+                    }
+                },
+                shellArg);
+            return cmd;
+        }
+
+        private static Command BuildAllowCommand()
+        {
+            var cmd = new Command("allow", "Trust the winenv.json in the current directory");
+            cmd.SetHandler(() =>
+            {
+                var configPath = TrustStore.FindConfigFile(Directory.GetCurrentDirectory());
+                if (configPath == null)
+                {
+                    Console.Error.WriteLine("No winenv.json found in the current directory.");
+                    return;
+                }
+
+                TrustStore.Trust(configPath);
+                Console.WriteLine($"Trusted: {configPath}");
+                Console.WriteLine($"  Hash: {TrustStore.ComputeHash(configPath)}");
+                Console.WriteLine("Auto-activation will now work for this config.");
+            });
+            return cmd;
+        }
+
+        private static Command BuildDenyCommand()
+        {
+            var cmd = new Command("deny", "Revoke trust for the winenv.json in the current directory");
+            cmd.SetHandler(() =>
+            {
+                var configPath = TrustStore.FindConfigFile(Directory.GetCurrentDirectory());
+                if (configPath == null)
+                {
+                    Console.Error.WriteLine("No winenv.json found in the current directory.");
+                    return;
+                }
+
+                TrustStore.Revoke(configPath);
+                Console.WriteLine($"Revoked trust for: {configPath}");
+            });
+            return cmd;
+        }
+
+        private static Command BuildHookCommand()
+        {
+            var cmd = new Command("hook", "Internal: called by shell hooks on directory change");
+            cmd.IsHidden = true;
+
+            var shellArg = new Argument<string>("shell", "Shell type (powershell, cmd, bash)");
+            cmd.AddArgument(shellArg);
+
+            cmd.SetHandler(
+                (string shell) =>
+                {
+                    HandleHook(shell);
+                },
+                shellArg);
+            return cmd;
+        }
+
+        private static void HandleHook(string shell)
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            var configPath = TrustStore.FindConfigFile(cwd);
+            var stateFile = GetHookStatePath();
+            var previousDir = ReadHookState(stateFile);
+
+            // Same directory — no action needed
+            if (string.Equals(previousDir, cwd, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string deactivatedName = null;
+
+            // Left a directory that had a config — deactivate
+            if (!string.IsNullOrEmpty(previousDir))
+            {
+                var prevConfig = TrustStore.FindConfigFile(previousDir);
+                if (prevConfig != null)
+                {
+                    var prevDirConfig = ReadDirectoryConfig(prevConfig);
+                    if (prevDirConfig != null)
+                    {
+                        deactivatedName = prevDirConfig.Name ?? Path.GetFileName(previousDir);
+
+                        // Unset env vars
+                        foreach (var kvp in prevDirConfig.Env)
+                        {
+                            PrintUnsetCommand(shell, kvp.Key);
+                        }
+
+                        // Restore original PATH (remove prepend/append entries)
+                        if (prevDirConfig.Path != null)
+                        {
+                            PrintRestorePathCommand(shell);
+                        }
+                    }
+                }
+            }
+
+            // Entered a directory with a config — activate (if trusted)
+            if (configPath != null)
+            {
+                if (!TrustStore.IsTrusted(configPath))
+                {
+                    PrintMessage(
+                        shell,
+                        "winenv: untrusted config found. Run 'winenv allow' to trust it.");
+                    WriteHookState(stateFile, string.Empty);
+                    return;
+                }
+
+                var dirConfig = ReadDirectoryConfig(configPath);
+                if (dirConfig != null)
+                {
+                    var activatedName = dirConfig.Name ?? Path.GetFileName(cwd);
+                    var varCount = dirConfig.Env.Count;
+                    var pathCount = (dirConfig.Path?.Prepend?.Count ?? 0) + (dirConfig.Path?.Append?.Count ?? 0);
+
+                    // Set env vars
+                    foreach (var kvp in dirConfig.Env)
+                    {
+                        PrintSetCommand(shell, kvp.Key, kvp.Value);
+                    }
+
+                    // Modify PATH (save original, then prepend/append)
+                    if (dirConfig.Path != null && pathCount > 0)
+                    {
+                        PrintSaveAndModifyPathCommand(shell, dirConfig.Path);
+                    }
+
+                    // Build activation message matching spec format
+                    if (deactivatedName != null)
+                    {
+                        PrintMessage(
+                            shell,
+                            $"winenv: deactivated \"{deactivatedName}\" → activated \"{activatedName}\" ({varCount} vars, {pathCount} PATH entries)");
+                    }
+                    else
+                    {
+                        PrintMessage(
+                            shell,
+                            $"winenv: activated \"{activatedName}\" ({varCount} vars, {pathCount} PATH entries)");
+                    }
+
+                    WriteHookState(stateFile, cwd);
+                    return;
+                }
+            }
+            else if (deactivatedName != null)
+            {
+                PrintMessage(
+                    shell,
+                    $"winenv: deactivated \"{deactivatedName}\"");
+            }
+
+            // No config in new directory
+            WriteHookState(stateFile, string.Empty);
+        }
+
+        private static DirectoryConfig ReadDirectoryConfig(string configPath)
+        {
+            try
+            {
+                var json = File.ReadAllText(configPath);
+                return JsonSerializer.Deserialize<DirectoryConfig>(json);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static void PrintSaveAndModifyPathCommand(string shell, PathConfig pathConfig)
+        {
+            switch (shell.ToLowerInvariant())
+            {
+                case "powershell":
+                case "pwsh":
+                    Console.WriteLine("if (-not $env:__WINENV_PATH_BACKUP) { $env:__WINENV_PATH_BACKUP = $env:PATH }");
+                    if (pathConfig.Prepend?.Count > 0)
+                    {
+                        var prepend = string.Join(";", pathConfig.Prepend);
+                        Console.WriteLine($"$env:PATH = '{prepend.Replace("'", "''")}' + ';' + $env:PATH");
+                    }
+
+                    if (pathConfig.Append?.Count > 0)
+                    {
+                        var append = string.Join(";", pathConfig.Append);
+                        Console.WriteLine($"$env:PATH = $env:PATH + ';' + '{append.Replace("'", "''")}'");
+                    }
+
+                    break;
+                case "cmd":
+                    Console.WriteLine("IF NOT DEFINED __WINENV_PATH_BACKUP SET \"__WINENV_PATH_BACKUP=%PATH%\"");
+                    if (pathConfig.Prepend?.Count > 0)
+                    {
+                        var prepend = string.Join(";", pathConfig.Prepend);
+                        Console.WriteLine($"SET \"PATH={prepend};%PATH%\"");
+                    }
+
+                    if (pathConfig.Append?.Count > 0)
+                    {
+                        var append = string.Join(";", pathConfig.Append);
+                        Console.WriteLine($"SET \"PATH=%PATH%;{append}\"");
+                    }
+
+                    break;
+                case "bash":
+                case "git-bash":
+                    Console.WriteLine("if [ -z \"$__WINENV_PATH_BACKUP\" ]; then export __WINENV_PATH_BACKUP=\"$PATH\"; fi");
+                    if (pathConfig.Prepend?.Count > 0)
+                    {
+                        var prepend = string.Join(":", pathConfig.Prepend).Replace("\\", "/");
+                        Console.WriteLine($"export PATH='{prepend}':\"$PATH\"");
+                    }
+
+                    if (pathConfig.Append?.Count > 0)
+                    {
+                        var append = string.Join(":", pathConfig.Append).Replace("\\", "/");
+                        Console.WriteLine($"export PATH=\"$PATH\":'{append}'");
+                    }
+
+                    break;
+            }
+        }
+
+        private static void PrintRestorePathCommand(string shell)
+        {
+            switch (shell.ToLowerInvariant())
+            {
+                case "powershell":
+                case "pwsh":
+                    Console.WriteLine("if ($env:__WINENV_PATH_BACKUP) { $env:PATH = $env:__WINENV_PATH_BACKUP; Remove-Item Env:\\__WINENV_PATH_BACKUP }");
+                    break;
+                case "cmd":
+                    Console.WriteLine("IF DEFINED __WINENV_PATH_BACKUP (SET \"PATH=%__WINENV_PATH_BACKUP%\" & SET \"__WINENV_PATH_BACKUP=\")");
+                    break;
+                case "bash":
+                case "git-bash":
+                    Console.WriteLine("if [ -n \"$__WINENV_PATH_BACKUP\" ]; then export PATH=\"$__WINENV_PATH_BACKUP\"; unset __WINENV_PATH_BACKUP; fi");
+                    break;
+            }
+        }
+
+        private static string GetHookStatePath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Microsoft",
+                "PowerToys",
+                "EnvironmentVariables",
+                "hook-state.txt");
+        }
+
+        private static string ReadHookState(string path)
+        {
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : string.Empty;
+        }
+
+        private static void WriteHookState(string path, string directory)
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir!);
+            }
+
+            File.WriteAllText(path, directory);
+        }
+
+        private static void PrintSetCommand(string shell, string name, string value)
+        {
+            switch (shell.ToLowerInvariant())
+            {
+                case "powershell":
+                case "pwsh":
+                    Console.WriteLine($"$env:{name} = '{value.Replace("'", "''")}'");
+                    break;
+                case "cmd":
+                    Console.WriteLine($"SET \"{name}={value}\"");
+                    break;
+                case "bash":
+                case "git-bash":
+                    Console.WriteLine($"export {name}='{value.Replace("'", "'\\''")}'");
+                    break;
+            }
+        }
+
+        private static void PrintUnsetCommand(string shell, string name)
+        {
+            switch (shell.ToLowerInvariant())
+            {
+                case "powershell":
+                case "pwsh":
+                    Console.WriteLine($"Remove-Item Env:\\{name} -ErrorAction SilentlyContinue");
+                    break;
+                case "cmd":
+                    Console.WriteLine($"SET \"{name}=\"");
+                    break;
+                case "bash":
+                case "git-bash":
+                    Console.WriteLine($"unset {name}");
+                    break;
+            }
+        }
+
+        private static void PrintMessage(string shell, string message)
+        {
+            switch (shell.ToLowerInvariant())
+            {
+                case "powershell":
+                case "pwsh":
+                    Console.WriteLine($"Write-Host '{message.Replace("'", "''")}' -ForegroundColor DarkCyan");
+                    break;
+                case "cmd":
+                    Console.WriteLine($"@echo {message}");
+                    break;
+                case "bash":
+                case "git-bash":
+                    Console.WriteLine($"echo '{message.Replace("'", "'\\''")}'");
+                    break;
+            }
+        }
+
+        private static void PrintPowerShellHook()
+        {
+            var exePath = Environment.ProcessPath ?? "winenv";
+            Console.WriteLine(@"# winenv — shell hook for auto-activation");
+            Console.WriteLine(@"# Add this to your $PROFILE:");
+            Console.WriteLine();
+            Console.WriteLine($@"function __winenv_hook {{");
+            Console.WriteLine($@"    $output = & '{exePath}' hook powershell 2>$null");
+            Console.WriteLine(@"    if ($output) { $output | ForEach-Object { Invoke-Expression $_ } }");
+            Console.WriteLine(@"}");
+            Console.WriteLine();
+            Console.WriteLine(@"# Install as a prompt hook (runs on every prompt)");
+            Console.WriteLine(@"if (-not $__winenv_original_prompt) {");
+            Console.WriteLine(@"    $__winenv_original_prompt = $function:prompt");
+            Console.WriteLine(@"    function prompt {");
+            Console.WriteLine(@"        __winenv_hook");
+            Console.WriteLine(@"        & $__winenv_original_prompt");
+            Console.WriteLine(@"    }");
+            Console.WriteLine(@"}");
+        }
+
+        private static void PrintCmdHook()
+        {
+            var exePath = Environment.ProcessPath ?? "winenv";
+            Console.WriteLine(@"@REM winenv — CMD hook for auto-activation");
+            Console.WriteLine(@"@REM To install, run:  winenv init cmd | more");
+            Console.WriteLine(@"@REM Then add a DOSKEY macro or AutoRun registry key.");
+            Console.WriteLine(@"@REM");
+            Console.WriteLine(@"@REM Option 1: Add to HKCU\Software\Microsoft\Command Processor\AutoRun:");
+            Console.WriteLine($@"@REM   reg add ""HKCU\Software\Microsoft\Command Processor"" /v AutoRun /t REG_SZ /d ""@FOR /F """"tokens=*"""" %%i IN ('{exePath} hook cmd') DO @@%%i"" /f");
+            Console.WriteLine(@"@REM");
+            Console.WriteLine(@"@REM Option 2: Create a wrapper script and call it from your prompt:");
+            Console.WriteLine($@"@FOR /F ""tokens=*"" %%i IN ('{exePath} hook cmd') DO @%%i");
+        }
+
+        private static void PrintBashHook()
+        {
+            var exePath = Environment.ProcessPath ?? "winenv";
+            Console.WriteLine(@"# winenv — bash hook for auto-activation");
+            Console.WriteLine(@"# Add this to your ~/.bashrc or ~/.bash_profile:");
+            Console.WriteLine();
+            Console.WriteLine($@"__winenv_hook() {{");
+            Console.WriteLine($@"    eval ""$(""{exePath}"" hook bash 2>/dev/null)""");
+            Console.WriteLine(@"}");
+            Console.WriteLine();
+            Console.WriteLine(@"PROMPT_COMMAND=""__winenv_hook;$PROMPT_COMMAND""");
         }
 
         private static Profile FindProfile(List<Profile> profiles, string name)

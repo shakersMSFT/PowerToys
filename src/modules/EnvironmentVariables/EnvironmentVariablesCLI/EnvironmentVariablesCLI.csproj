@@ -9,7 +9,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <OutputPath>$(RepoRoot)$(Platform)\$(Configuration)\WinUI3Apps</OutputPath>
-    <AssemblyName>powertoys-env</AssemblyName>
+    <AssemblyName>winenv</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>

@@ -16,7 +16,7 @@
 
 $profilesPath = Join-Path $env:LOCALAPPDATA "Microsoft\PowerToys\EnvironmentVariables\profiles.json"
 $guiExe       = ".\x64\Debug\WinUI3Apps\PowerToys.EnvironmentVariables.exe"
-$cliExe       = ".\x64\Debug\WinUI3Apps\powertoys-env.exe"
+$cliExe       = ".\x64\Debug\WinUI3Apps\winenv.exe"
 
 # Seed three demo profiles
 $json = @'
@@ -209,7 +209,7 @@ Write-Host "`nExported to: $env:TEMP\node18-profile.json" -ForegroundColor Cyan
 Get-Content "$env:TEMP\node18-profile.json"
 
 # A teammate would import it with:
-#   powertoys-env import .\node18-profile.json
+#   winenv import .\node18-profile.json
 #
 # Talking point: "Export a profile, drop it in your repo's docs folder,
 #   new team members import it in one command. Onboarding done."
@@ -224,11 +224,143 @@ Get-Content "$env:TEMP\node18-profile.json"
 
 
 # ============================================================
+# ACT 3: Auto-Activation — cd triggers environment switching
+# ============================================================
+# Talking point: "What if your terminal just knew which environment to use
+#   when you cd into a project? That's auto-activation."
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 13: Create project directories with winenv.json
+# ────────────────────────────────────────────────────────────
+
+$demoRoot = "$env:TEMP\winenv-demo"
+New-Item -ItemType Directory -Path "$demoRoot\project-node" -Force | Out-Null
+New-Item -ItemType Directory -Path "$demoRoot\project-python" -Force | Out-Null
+
+# Create winenv.json for the Node project
+@'
+{
+  "name": "Node API",
+  "env": {
+    "NODE_ENV": "development",
+    "API_PORT": "3000",
+    "DATABASE_URL": "postgres://localhost/mydb"
+  },
+  "path": {
+    "prepend": ["./node_modules/.bin"],
+    "append": []
+  }
+}
+'@ | Set-Content "$demoRoot\project-node\winenv.json" -Encoding UTF8
+
+# Create winenv.json for the Python project
+@'
+{
+  "name": "ML Pipeline",
+  "env": {
+    "VIRTUAL_ENV": "C:\\Projects\\ml-pipeline\\.venv",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+  },
+  "path": {
+    "prepend": ["C:\\Python311\\Scripts", "C:\\Python311"],
+    "append": []
+  }
+}
+'@ | Set-Content "$demoRoot\project-python\winenv.json" -Encoding UTF8
+
+Write-Host "Created demo project directories:" -ForegroundColor Green
+Write-Host "  $demoRoot\project-node\winenv.json"
+Write-Host "  $demoRoot\project-python\winenv.json"
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 14: Install the shell hook
+# ────────────────────────────────────────────────────────────
+# Show what the hook looks like:
+
+& $cliExe init powershell
+
+# Talking point: "One line in your $PROFILE and you're set."
+#
+# Actually install the hook for this session:
+$__winenv_original_prompt = $function:prompt
+function prompt {
+    $output = & $cliExe hook powershell 2>$null
+    if ($output) { $output | ForEach-Object { Invoke-Expression $_ } }
+    & $__winenv_original_prompt
+}
+Write-Host "`nHook installed for this session." -ForegroundColor Cyan
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 15: First cd — untrusted config
+# ────────────────────────────────────────────────────────────
+
+Set-Location "$demoRoot\project-node"
+
+# Expected output:
+#   winenv: untrusted config found. Run 'winenv allow' to trust it.
+#
+# Talking point: "Security first. Unknown configs are blocked until you approve."
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 16: Trust the config
+# ────────────────────────────────────────────────────────────
+
+& $cliExe allow
+
+# Now trigger the hook again by re-entering:
+Set-Location ..
+Set-Location project-node
+
+# Expected output:
+#   winenv: activated "Node API" (3 vars, 1 PATH entries)
+#
+# Verify:
+Write-Host "NODE_ENV = $env:NODE_ENV" -ForegroundColor Yellow
+Write-Host "API_PORT = $env:API_PORT" -ForegroundColor Yellow
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 17: Switch projects — auto-deactivate/activate
+# ────────────────────────────────────────────────────────────
+
+# Trust the Python project too:
+Set-Location "$demoRoot\project-python"
+& $cliExe allow
+Set-Location ..
+Set-Location project-python
+
+# Expected output:
+#   winenv: deactivated "Node API" → activated "ML Pipeline" (3 vars, 2 PATH entries)
+#
+# Verify env switched:
+Write-Host "VIRTUAL_ENV = $env:VIRTUAL_ENV" -ForegroundColor Yellow
+Write-Host "NODE_ENV = $env:NODE_ENV (should be empty)" -ForegroundColor Yellow
+
+# ────────────────────────────────────────────────────────────
+# DEMO STEP 18: Leave project — auto-deactivate
+# ────────────────────────────────────────────────────────────
+
+Set-Location $env:TEMP
+
+# Expected output:
+#   winenv: deactivated "ML Pipeline"
+#
+# Talking point: "cd out and it cleans up. No stale variables leaking
+#   between projects. Works like direnv — but for Windows."
+
+
+# ============================================================
 # CLEANUP — Run after the demo to remove demo variables
 # ============================================================
 
 # Deactivate all profiles so no demo vars linger in the registry
 & $cliExe off
+
+# Remove auto-activation demo artifacts
+if (Test-Path "$env:TEMP\winenv-demo") {
+    Remove-Item "$env:TEMP\winenv-demo" -Recurse -Force
+    Write-Host "Removed demo project directories." -ForegroundColor Yellow
+}
 
 # Optionally reset profiles.json to empty
 # Set-Content -Path $profilesPath -Value "[]" -Encoding UTF8
